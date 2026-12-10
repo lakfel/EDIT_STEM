@@ -1,0 +1,16 @@
+name: 'EDIT STEM'
+type: theme
+description: 'Lightweight theme for the university serious game library prototype.'
+core_version_requirement: ^11
+base theme: olivero
+libraries:
+  - editstem/global
+regions:
+  header: Header
+  primary_menu: 'Primary menu'
+  secondary_menu: 'Secondary menu'
+  highlighted: Highlighted
+  breadcrumb: Breadcrumb
+  content: Content
+  sidebar: Sidebar
+  footer: Footer

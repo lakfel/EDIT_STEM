@@ -1,0 +1,124 @@
+<?php
+
+use Drupal\field\Entity\FieldConfig;
+use Drupal\field\Entity\FieldStorageConfig;
+use Drupal\node\Entity\NodeType;
+use Drupal\taxonomy\Entity\Term;
+use Drupal\taxonomy\Entity\Vocabulary;
+use Drupal\user\Entity\Role;
+use Drupal\workflows\Entity\Workflow;
+
+/**
+ * Implements hook_install().
+ */
+function editstem_library_install(): void {
+  $term_ids = editstem_library_ensure_classification_taxonomies();
+
+  NodeType::create([
+    'type' => 'serious_game',
+    'name' => 'Serious Game',
+    'description' => 'A playful experience with a learning purpose.',
+    'new_revision' => TRUE,
+    'preview_mode' => 1,
+    'display_submitted' => TRUE,
+  ])->save();
+
+  $fields = [
+    'field_authors' => ['type' => 'string', 'label' => 'Authors'],
+    'field_year' => ['type' => 'integer', 'label' => 'Year'],
+    'field_description' => ['type' => 'text_long', 'label' => 'Description'],
+    'field_objective' => ['type' => 'text_long', 'label' => 'Pedagogical objective'],
+    'field_cover' => ['type' => 'image', 'label' => 'Cover image'],
+    'field_game_url' => ['type' => 'link', 'label' => 'Web game URL'],
+    'field_edit_dimensions' => ['type' => 'entity_reference', 'label' => 'EDI focus', 'settings' => ['target_type' => 'taxonomy_term', 'handler' => 'default:taxonomy_term', 'handler_settings' => ['target_bundles' => ['edit_dimension' => 'edit_dimension']]]],
+    'field_change_stages' => ['type' => 'entity_reference', 'label' => 'Change stages', 'settings' => ['target_type' => 'taxonomy_term', 'handler' => 'default:taxonomy_term', 'handler_settings' => ['target_bundles' => ['change_stage' => 'change_stage']]]],
+    'field_change_processes' => ['type' => 'entity_reference', 'label' => 'Change processes', 'settings' => ['target_type' => 'taxonomy_term', 'handler' => 'default:taxonomy_term', 'handler_settings' => ['target_bundles' => ['change_process' => 'change_process']]]],
+    'field_change_locus' => ['type' => 'entity_reference', 'label' => 'Locus of change', 'settings' => ['target_type' => 'taxonomy_term', 'handler' => 'default:taxonomy_term', 'handler_settings' => ['target_bundles' => ['change_locus' => 'change_locus']]]],
+  ];
+  foreach ($fields as $name => $definition) {
+    FieldStorageConfig::create([
+      'field_name' => $name,
+      'entity_type' => 'node',
+      'type' => $definition['type'],
+      'settings' => $definition['settings'] ?? [],
+      'cardinality' => $definition['type'] === 'entity_reference' ? -1 : 1,
+    ])->save();
+    FieldConfig::create([
+      'field_name' => $name,
+      'entity_type' => 'node',
+      'bundle' => 'serious_game',
+      'label' => $definition['label'],
+      'required' => in_array($name, ['field_authors', 'field_objective', 'field_edit_dimensions', 'field_change_stages', 'field_change_processes', 'field_change_locus'], TRUE),
+    ])->save();
+  }
+  editstem_library_ensure_classification_fields();
+
+  // Attach the content type to Drupal's native Editorial moderation workflow.
+  $workflow = Workflow::load('editorial');
+  if ($workflow) {
+    $workflow->getTypePlugin()->addEntityTypeAndBundle('node', 'serious_game');
+    $workflow->save();
+  }
+
+  $student = Role::create(['id' => 'student', 'label' => 'Student']);
+  $student->grantPermission('create serious_game content');
+  $student->grantPermission('edit own serious_game content');
+  $student->save();
+
+  $teacher = Role::create(['id' => 'teacher', 'label' => 'Teacher']);
+  $teacher->grantPermission('access content overview');
+  $teacher->grantPermission('edit any serious_game content');
+  $teacher->grantPermission('delete any serious_game content');
+  $teacher->save();
+
+  editstem_library_seed_games($term_ids);
+}
+
+/**
+ * Implements hook_modules_installed(). Dependencies are installed at this point.
+ */
+function editstem_library_modules_installed(array $modules, $is_syncing): void {
+  if (in_array('editstem_library', $modules, TRUE)) {
+    editstem_library_apply_review_workflow();
+    editstem_library_create_native_view();
+  }
+}
+
+/** Creates fictional sample catalogue records with complete classifications. */
+function editstem_library_seed_games(array $term_ids): void {
+  $games = [
+    ['The Last Drop', 'Open River Team', 2024, 'Explore how water access decisions affect communities with different levels of power and resources.', 'Equity and access', ['Precontemplation', 'Contemplation'], ['Consciousness Raising', 'Environmental Reevaluation'], ['Structural'], 'agua'],
+    ['Carbon Orbit', 'Green Classroom Lab', 2023, 'Examine how climate decisions distribute costs and benefits across communities and generations.', 'Equity and access', ['Contemplation', 'Preparation'], ['Environmental Reevaluation', 'Social Liberation'], ['Structural'], 'clima'],
+    ['Shared City', 'Common Ground Collective', 2025, 'Design an accessible city by negotiating mobility, public space, safety, and belonging.', 'Accessibility and inclusion', ['Preparation', 'Action'], ['Helping Relationships', 'Social Liberation'], ['Interpersonal', 'Institutional'], 'ciudad'],
+    ['Forest of Choices', 'I. Salas & M. Pardo', 2024, 'Explore how local knowledge, representation, and decision-making shape conservation.', 'Representation and identity', ['Precontemplation', 'Contemplation'], ['Consciousness Raising', 'Dramatic Relief'], ['Interpersonal', 'Institutional'], 'bosque'],
+    ['Energy Workshop', 'Voltio Learning Lab', 2022, 'Plan an equitable microgrid that serves communities with different needs and resources.', 'Equity and access', ['Preparation', 'Action'], ['Self-liberation', 'Contingency Management'], ['Institutional'], 'energia'],
+    ['Data Under the Lens', 'Open STEM Classroom', 2025, 'Identify representation gaps and bias in data used to make decisions about people.', 'Bias and data', ['Precontemplation', 'Contemplation'], ['Consciousness Raising', 'Environmental Reevaluation'], ['Institutional', 'Structural'], 'datos'],
+    ['Pollinator Mission', 'Digital Nest Studio', 2023, 'Co-design habitat restoration with communities whose knowledge and needs are often overlooked.', 'Representation and identity', ['Action', 'Maintenance'], ['Helping Relationships', 'Social Liberation'], ['Interpersonal', 'Structural'], 'polinizacion'],
+    ['Paper Bridges', 'Delta Workshop', 2024, 'Create accessible structures by testing whose mobility and safety the design supports.', 'Accessibility and inclusion', ['Preparation', 'Action'], ['Counterconditioning', 'Helping Relationships'], ['Interpersonal', 'Institutional'], 'puentes'],
+    ['Waste in Motion', 'Circular Team', 2025, 'Explore who benefits and who bears the burdens of local waste systems.', 'Discrimination and power', ['Contemplation', 'Action'], ['Consciousness Raising', 'Social Liberation', 'Contingency Management'], ['Structural'], 'circular'],
+    ['Invisible Microcosm', 'L. Benitez', 2023, 'Examine representation and access in science through the people and communities behind discovery.', 'Intersectionality', ['Contemplation', 'Preparation'], ['Self-reevaluation', 'Social Liberation'], ['Interpersonal', 'Institutional'], 'microbios'],
+  ];
+  foreach ($games as $index => [$title, $authors, $year, $objective, $focus, $stages, $processes, $locus, $slug]) {
+    $term_refs = static function (string $vocabulary, array $names) use ($term_ids): array {
+      return array_map(static fn($name) => ['target_id' => $term_ids[$vocabulary][$name]], $names);
+    };
+    $node = \Drupal\node\Entity\Node::create([
+      'type' => 'serious_game',
+      'title' => $title,
+      'status' => 1,
+      'moderation_state' => 'published',
+      'uid' => 1,
+      'field_authors' => $authors,
+      'field_year' => $year,
+      'field_description' => ['value' => 'A fictional interactive experience exploring equity, diversity, and inclusion through ' . mb_strtolower($title) . '.', 'format' => 'plain_text'],
+      'field_objective' => ['value' => $objective, 'format' => 'plain_text'],
+      'field_game_url' => ['uri' => 'http://localhost:8090/' . $slug . '/', 'title' => 'Play in browser'],
+      'field_edit_dimensions' => $term_refs('edit_dimension', [$focus]),
+      'field_change_stages' => $term_refs('change_stage', $stages),
+      'field_change_processes' => $term_refs('change_process', $processes),
+      'field_change_locus' => $term_refs('change_locus', $locus),
+      'created' => \Drupal::time()->getRequestTime() - (10 - $index) * 86400,
+    ]);
+    $node->save();
+  }
+}

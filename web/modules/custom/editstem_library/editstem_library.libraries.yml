@@ -1,0 +1,11 @@
+site:
+  css:
+    theme:
+      css/library.css: {}
+      css/matrix.css: {}
+      css/covers.css: {}
+  js:
+    js/library.js: {}
+  dependencies:
+    - core/drupal
+    - core/once

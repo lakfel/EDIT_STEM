@@ -1,0 +1,11 @@
+name: 'EDIT STEM Library'
+type: module
+description: 'University serious game library prototype: catalog, review workflow, and EDIT matrix.'
+core_version_requirement: ^11
+package: 'EDIT STEM'
+dependencies:
+  - drupal:content_moderation
+  - drupal:field
+  - drupal:node
+  - drupal:taxonomy
+  - drupal:views

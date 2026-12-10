@@ -1,0 +1,26 @@
+editstem_library.catalog:
+  path: '/library'
+  defaults:
+    _controller: '\Drupal\editstem_library\Controller\LibraryController::catalog'
+    _title: 'Serious Game Library'
+  requirements:
+    _permission: 'access content'
+editstem_library.matrix:
+  path: '/matrix'
+  defaults:
+    _controller: '\Drupal\editstem_library\Controller\LibraryController::matrix'
+    _title: 'EDIT Matrix'
+  requirements:
+    _permission: 'access content'
+editstem_library.play:
+  path: '/games/{node}/play'
+  defaults:
+    _controller: '\Drupal\editstem_library\Controller\LibraryController::play'
+    _title: 'Play'
+  requirements:
+    _permission: 'access content'
+    node: '\d+'
+  options:
+    parameters:
+      node:
+        type: entity:node

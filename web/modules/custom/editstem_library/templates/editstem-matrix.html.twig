@@ -1,0 +1,28 @@
+<section class="page-intro"><p class="eyebrow">LEARNING MAP</p><h1>Games, change<br>and <em>EDI.</em></h1><p>Explore how the sample games are tagged across change stages, change processes, and the locus of change. EDI focus is available as a filter.</p><a class="text-link" href="{{ path('editstem_library.catalog') }}">&larr; Back to the library</a></section>
+<section class="matrix-wrap">
+  <form class="matrix-filters" action="{{ path('editstem_library.matrix') }}" method="get">
+    <input type="hidden" name="view" value="{{ mode }}">
+    {% if mode == 'single' %}<input type="hidden" name="level" value="{{ level }}">{% endif %}
+    <label>EDI focus <select name="edi_focus"><option value="">All EDI topics</option>{% for term in focus_terms %}<option value="{{ term.tid }}" {{ focus == term.tid ? 'selected' }}>{{ term.name }}</option>{% endfor %}</select></label>
+    <button type="submit">Apply filter</button>
+  </form>
+  <nav class="matrix-views" aria-label="Matrix visualization">
+    <a class="{{ mode == 'single' ? 'is-active' }}" href="{{ path('editstem_library.matrix', {}, {query: {view: 'single', level: level, edi_focus: focus ?: null}}) }}">Game × one level</a>
+    <a class="{{ mode == 'heatmap' ? 'is-active' }}" href="{{ path('editstem_library.matrix', {}, {query: {view: 'heatmap', edi_focus: focus ?: null}}) }}">Stage × process heatmap</a>
+    <a class="{{ mode == 'facets' ? 'is-active' }}" href="{{ path('editstem_library.matrix', {}, {query: {view: 'facets', edi_focus: focus ?: null}}) }}">Three-level facets</a>
+  </nav>
+  {% if mode == 'single' %}
+    <div class="matrix-levels" aria-label="Select classification level">{% for key, definition in levels %}<a class="{{ level == key ? 'is-active' }}" href="{{ path('editstem_library.matrix', {}, {query: {view: 'single', level: key, edi_focus: focus ?: null}}) }}">{{ definition.label }}</a>{% endfor %}</div>
+    <p class="matrix-summary">{{ game_count }} games · {{ level_label }}</p>
+    <div class="matrix-scroll"><table class="edit-matrix"><thead><tr><th scope="col">Game</th>{% for term in single_terms %}<th scope="col">{{ term.name }}</th>{% endfor %}</tr></thead><tbody>
+      {% for row in single_rows %}<tr><th scope="row"><a href="{{ row.url }}">{{ row.title }}</a></th>{% for term in single_terms %}<td>{% if row.tags[term.tid] is defined %}<span class="matrix-check" aria-label="Classified">✓</span>{% else %}<span class="matrix-empty" aria-label="Not classified">·</span>{% endif %}</td>{% endfor %}</tr>{% endfor %}
+    </tbody></table></div>
+  {% elseif mode == 'heatmap' %}
+    <p class="matrix-summary">Each cell counts games tagged with both the row stage and column process. Co-occurrence does not imply a one-to-one relationship.</p>
+    <div class="matrix-scroll"><table class="heatmap-table"><thead><tr><th scope="col">Change stage ↓ / Process →</th>{% for term in process_terms %}<th scope="col">{{ term.name }}</th>{% endfor %}</tr></thead><tbody>{% for row in heatmap_rows %}<tr><th scope="row">{{ row.label }}</th>{% for cell in row.cells %}<td><span class="heat-cell" style="--heat: {{ cell.intensity }}" aria-label="{{ cell.count }} games">{{ cell.count }}</span></td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
+  {% else %}
+    <p class="matrix-summary">Each panel is a locus of change. Within each panel, cells count games assigned to both a stage and a process, filtered to that locus.</p>
+    <div class="facet-grid">{% for facet in facets %}<section class="facet-panel"><h2>{{ facet.label }}</h2><div class="matrix-scroll"><table class="heatmap-table heatmap-table--compact"><thead><tr><th scope="col">Stage / Process</th>{% for term in process_terms %}<th scope="col" title="{{ term.name }}">{{ loop.index }}</th>{% endfor %}</tr></thead><tbody>{% for row in facet.rows %}<tr><th scope="row">{{ row.label }}</th>{% for cell in row.cells %}<td><span class="heat-cell" style="--heat: {{ cell.intensity }}" title="{{ cell.count }} games" aria-label="{{ cell.count }} games">{{ cell.count }}</span></td>{% endfor %}</tr>{% endfor %}</tbody></table></div></section>{% endfor %}</div>
+    <p class="matrix-note">Process column key: {% for term in process_terms %}{{ loop.index }}. {{ term.name }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+  {% endif %}
+</section>

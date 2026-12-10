@@ -1,0 +1,408 @@
+<?php
+
+/**
+ * Implements hook_theme().
+ */
+function editstem_library_theme(): array {
+  return [
+    'editstem_catalog' => ['variables' => ['cards' => [], 'term' => '', 'focus' => 0, 'focus_terms' => []], 'template' => 'editstem-catalog'],
+    'editstem_matrix' => ['variables' => ['mode' => 'single', 'level' => 'stage', 'level_label' => '', 'levels' => [], 'single_terms' => [], 'single_rows' => [], 'stage_terms' => [], 'process_terms' => [], 'heatmap_rows' => [], 'facets' => [], 'focus' => 0, 'focus_terms' => [], 'game_count' => 0], 'template' => 'editstem-matrix'],
+    'editstem_game' => ['variables' => ['game' => []], 'template' => 'editstem-game'],
+  ];
+}
+
+/**
+ * Creates the EDI focus and three multi-value classification taxonomies.
+ */
+function editstem_library_ensure_classification_taxonomies(): array {
+  $definitions = [
+    'edit_dimension' => [
+      'EDI focus',
+      'EDI topics used to filter and describe the serious game catalogue.',
+      [
+        'Equity and access' => 'Fairness in access to resources, opportunities, and participation.',
+        'Accessibility and inclusion' => 'Accessibility, accommodation, participation, and belonging.',
+        'Representation and identity' => 'Identity, visibility, voice, and representation.',
+        'Bias and data' => 'Bias, stereotyping, and inequity in data or decision systems.',
+        'Discrimination and power' => 'Discrimination, power relationships, and structural barriers.',
+        'Intersectionality' => 'Interacting identities and overlapping systems of advantage or disadvantage.',
+      ],
+    ],
+    'change_stage' => [
+      'Transtheoretical Change Stages',
+      'Provisional application of the stages of change from the Transtheoretical Model.',
+      [
+        'Precontemplation' => 'The target change is not yet being considered.',
+        'Contemplation' => 'The target change is being considered, including its costs and benefits.',
+        'Preparation' => 'The player is planning or preparing to make the change.',
+        'Action' => 'The player practices or makes a specific change.',
+        'Maintenance' => 'The player works to sustain change and prevent regression.',
+        'Termination' => 'The former behavior is no longer a realistic temptation; this stage is rarely used in practice.',
+      ],
+    ],
+    'change_process' => [
+      'Transtheoretical Change Processes',
+      'Provisional classification of the processes a game uses to support change.',
+      [
+        'Consciousness Raising' => 'Increasing awareness of causes, consequences, and possible responses.',
+        'Dramatic Relief' => 'Using emotional experience to motivate consideration or change.',
+        'Self-reevaluation' => 'Reflecting on one’s identity and values in relation to the change.',
+        'Environmental Reevaluation' => 'Considering how the behavior affects other people and the social environment.',
+        'Self-liberation' => 'Building belief, commitment, and choice to act.',
+        'Social Liberation' => 'Expanding social opportunities, alternatives, and supportive conditions.',
+        'Counterconditioning' => 'Practicing alternative behaviors or responses.',
+        'Stimulus Control' => 'Changing cues and environments to support the desired behavior.',
+        'Contingency Management' => 'Using consequences or reinforcement to support repeated action.',
+        'Helping Relationships' => 'Using trust, care, support, and collaboration to sustain change.',
+      ],
+    ],
+    'change_locus' => [
+      'Locus of Change',
+      'The primary level at which the game locates change. This is a prototype extension, not a TTM construct.',
+      [
+        'Individual' => 'Personal awareness, beliefs, skills, or choices.',
+        'Interpersonal' => 'Relationships, peer dynamics, or interactions between people.',
+        'Institutional' => 'Rules, practices, or decisions within an organization or institution.',
+        'Structural' => 'Policies, systems, resource distribution, or broader power structures.',
+      ],
+    ],
+  ];
+
+  // Preserve the existing vocabulary and its term IDs while replacing the
+  // former placeholder EDIT dimensions with real EDI focus tags.
+  $legacy_focus = [
+    'Exploration' => 'Equity and access',
+    'Design' => 'Bias and data',
+    'Interaction' => 'Accessibility and inclusion',
+    'Transformation' => 'Representation and identity',
+  ];
+  $taxonomy_storage = \Drupal::entityTypeManager()->getStorage('taxonomy_term');
+  foreach ($legacy_focus as $old_name => $new_name) {
+    $old_terms = $taxonomy_storage->loadByProperties(['vid' => 'edit_dimension', 'name' => $old_name]);
+    foreach ($old_terms as $term) {
+      $term->setName($new_name);
+      $term->save();
+    }
+  }
+
+  $term_ids = [];
+  foreach ($definitions as $vid => [$label, $description, $terms]) {
+    $vocabulary = \Drupal\taxonomy\Entity\Vocabulary::load($vid);
+    if (!$vocabulary) {
+      $vocabulary = \Drupal\taxonomy\Entity\Vocabulary::create(['vid' => $vid, 'name' => $label]);
+    }
+    $vocabulary->set('name', $label);
+    $vocabulary->set('description', $description);
+    $vocabulary->save();
+    foreach ($terms as $name => $term_description) {
+      $matches = $taxonomy_storage->loadByProperties(['vid' => $vid, 'name' => $name]);
+      $term = $matches ? reset($matches) : \Drupal\taxonomy\Entity\Term::create(['vid' => $vid, 'name' => $name]);
+      $term->setName($name);
+      $term->set('description', $term_description);
+      $term->save();
+      $term_ids[$vid][$name] = $term->id();
+    }
+  }
+  return $term_ids;
+}
+
+/**
+ * Adds one or more provisional classifications to each sample game.
+ */
+function editstem_library_sample_classifications(): array {
+  return [
+    'The Last Drop' => ['Equity and access', ['Precontemplation', 'Contemplation'], ['Consciousness Raising', 'Environmental Reevaluation'], ['Structural']],
+    'Carbon Orbit' => ['Equity and access', ['Contemplation', 'Preparation'], ['Environmental Reevaluation', 'Social Liberation'], ['Structural']],
+    'Shared City' => ['Accessibility and inclusion', ['Preparation', 'Action'], ['Helping Relationships', 'Social Liberation'], ['Interpersonal', 'Institutional']],
+    'Forest of Choices' => ['Representation and identity', ['Precontemplation', 'Contemplation'], ['Consciousness Raising', 'Dramatic Relief'], ['Interpersonal', 'Institutional']],
+    'Energy Workshop' => ['Equity and access', ['Preparation', 'Action'], ['Self-liberation', 'Contingency Management'], ['Institutional']],
+    'Data Under the Lens' => ['Bias and data', ['Precontemplation', 'Contemplation'], ['Consciousness Raising', 'Environmental Reevaluation'], ['Institutional', 'Structural']],
+    'Pollinator Mission' => ['Representation and identity', ['Action', 'Maintenance'], ['Helping Relationships', 'Social Liberation'], ['Interpersonal', 'Structural']],
+    'Paper Bridges' => ['Accessibility and inclusion', ['Preparation', 'Action'], ['Counterconditioning', 'Helping Relationships'], ['Interpersonal', 'Institutional']],
+    'Waste in Motion' => ['Discrimination and power', ['Contemplation', 'Action'], ['Consciousness Raising', 'Social Liberation', 'Contingency Management'], ['Structural']],
+    'Invisible Microcosm' => ['Intersectionality', ['Contemplation', 'Preparation'], ['Self-reevaluation', 'Social Liberation'], ['Interpersonal', 'Institutional']],
+  ];
+}
+
+/**
+ * Adds the required reference fields for each classification level.
+ */
+function editstem_library_ensure_classification_fields(): void {
+  $definitions = [
+    'field_edit_dimensions' => ['EDI focus', 'edit_dimension'],
+    'field_change_stages' => ['Change stages', 'change_stage'],
+    'field_change_processes' => ['Change processes', 'change_process'],
+    'field_change_locus' => ['Locus of change', 'change_locus'],
+  ];
+  foreach ($definitions as $field_name => [$label, $vid]) {
+    $storage = \Drupal\field\Entity\FieldStorageConfig::loadByName('node', $field_name);
+    if (!$storage) {
+      $storage = \Drupal\field\Entity\FieldStorageConfig::create([
+        'field_name' => $field_name,
+        'entity_type' => 'node',
+        'type' => 'entity_reference',
+        'settings' => [
+          'target_type' => 'taxonomy_term',
+          'handler' => 'default:taxonomy_term',
+          'handler_settings' => ['target_bundles' => [$vid => $vid]],
+        ],
+        'cardinality' => -1,
+      ]);
+      $storage->save();
+    }
+    $field = \Drupal\field\Entity\FieldConfig::loadByName('node', 'serious_game', $field_name);
+    if (!$field) {
+      $field = \Drupal\field\Entity\FieldConfig::create([
+        'field_name' => $field_name,
+        'entity_type' => 'node',
+        'bundle' => 'serious_game',
+      ]);
+    }
+    $field->setLabel($label);
+    $field->set('required', TRUE);
+    $field->save();
+  }
+}
+
+/**
+ * Ensures taxonomy, fields, and sample records use the new classification model.
+ */
+function editstem_library_configure_classifications(): void {
+  $term_ids = editstem_library_ensure_classification_taxonomies();
+  editstem_library_ensure_classification_fields();
+  $assignments = editstem_library_sample_classifications();
+  $nodes = \Drupal::entityTypeManager()->getStorage('node')->loadByProperties(['type' => 'serious_game']);
+  foreach ($nodes as $node) {
+    $title = $node->label();
+    if (!isset($assignments[$title])) {
+      continue;
+    }
+    [$focus, $stages, $processes, $locus] = $assignments[$title];
+    $to_refs = static fn($vid, $names) => array_map(static fn($name) => ['target_id' => $term_ids[$vid][$name]], $names);
+    $node->set('field_edit_dimensions', $to_refs('edit_dimension', [$focus]));
+    $node->set('field_change_stages', $to_refs('change_stage', $stages));
+    $node->set('field_change_processes', $to_refs('change_process', $processes));
+    $node->set('field_change_locus', $to_refs('change_locus', $locus));
+    $node->save();
+  }
+}
+
+/**
+ * Adds a review state and assigns permissions after dependencies are installed.
+ */
+function editstem_library_apply_review_workflow(): void {
+  $config = \Drupal::configFactory()->getEditable('workflows.workflow.editorial');
+  if (!$config->isNew()) {
+    $settings = $config->get('type_settings');
+    $settings['states']['review'] = [
+      'label' => 'In review', 'weight' => -4,
+      'published' => FALSE, 'default_revision' => FALSE,
+    ];
+    $settings['states']['draft']['label'] = 'Draft';
+    $settings['states']['published']['label'] = 'Published';
+    $settings['states']['archived']['label'] = 'Archived';
+    $settings['transitions']['submit_for_review'] = [
+      'label' => 'Submit for review', 'from' => ['draft'], 'to' => 'review', 'weight' => 0,
+    ];
+    $settings['transitions']['create_new_draft']['label'] = 'Create new draft';
+    $settings['transitions']['publish']['label'] = 'Publish';
+    $settings['transitions']['publish']['from'] = ['draft', 'review', 'published'];
+    $settings['transitions']['request_changes'] = [
+      'label' => 'Request changes', 'from' => ['review'], 'to' => 'draft', 'weight' => 1,
+    ];
+    $settings['transitions']['archive']['label'] = 'Archive';
+    $settings['transitions']['archived_draft']['label'] = 'Restore to draft';
+    $settings['transitions']['archived_published']['label'] = 'Restore published';
+    $config->set('type_settings', $settings)->save();
+  }
+
+  $workflow = \Drupal\workflows\Entity\Workflow::load('editorial');
+  if ($workflow) {
+    $workflow->getTypePlugin()->addEntityTypeAndBundle('node', 'serious_game');
+    $workflow->save();
+  }
+  $student = \Drupal\user\Entity\Role::load('student');
+  if ($student) {
+    $student->grantPermission('view own unpublished content');
+    $student->grantPermission('use editorial transition create_new_draft');
+    $student->grantPermission('use editorial transition submit_for_review');
+    $student->save();
+  }
+  $teacher = \Drupal\user\Entity\Role::load('teacher');
+  if ($teacher) {
+    $teacher->grantPermission('view any unpublished content');
+    $teacher->grantPermission('use editorial transition create_new_draft');
+    $teacher->grantPermission('use editorial transition publish');
+    $teacher->grantPermission('use editorial transition request_changes');
+    $teacher->save();
+  }
+}
+
+/**
+ * Ensures the distinct description field exists and demo nodes have a value.
+ */
+function editstem_library_ensure_description_field(): void {
+  $storage = \Drupal\field\Entity\FieldStorageConfig::loadByName('node', 'field_description');
+  if (!$storage) {
+    $storage = \Drupal\field\Entity\FieldStorageConfig::create([
+      'field_name' => 'field_description', 'entity_type' => 'node', 'type' => 'text_long',
+    ]);
+    $storage->save();
+  }
+  if (!\Drupal\field\Entity\FieldConfig::loadByName('node', 'serious_game', 'field_description')) {
+    \Drupal\field\Entity\FieldConfig::create([
+      'field_name' => 'field_description', 'entity_type' => 'node', 'bundle' => 'serious_game',
+      'label' => 'Description',
+    ])->save();
+  }
+  $nodes = \Drupal::entityTypeManager()->getStorage('node')->loadByProperties(['type' => 'serious_game']);
+  foreach ($nodes as $node) {
+    if ($node->get('field_description')->isEmpty()) {
+      $node->set('field_description', [
+        'value' => 'An interactive university classroom experience about ' . mb_strtolower($node->label()) . '. Explore a challenge, test decisions, and discuss their consequences.',
+        'format' => 'plain_text',
+      ]);
+      $node->save();
+    }
+  }
+}
+
+/**
+ * Clones Drupal's native Frontpage view as a bundle-filtered game listing.
+ */
+function editstem_library_create_native_view(): void {
+  $target = \Drupal::configFactory()->getEditable('views.view.editstem_games');
+  if (!$target->isNew()) {
+    return;
+  }
+  $data = \Drupal::config('views.view.frontpage')->getRawData();
+  if (!$data) {
+    return;
+  }
+  unset($data['_core']);
+  $data['uuid'] = \Drupal::service('uuid')->generate();
+  $data['id'] = 'editstem_games';
+  $data['label'] = 'Serious Games (Views)';
+  $data['description'] = 'Native listing of published serious games, filtered by content type.';
+  $data['tag'] = 'EDIT STEM';
+  unset($data['display']['feed_1']);
+  $default = &$data['display']['default']['display_options'];
+  $default['title'] = 'Serious Game Library';
+  unset($default['filters']['promote'], $default['filters']['langcode']);
+  $default['filters']['type'] = [
+    'id' => 'type', 'table' => 'node_field_data', 'field' => 'type',
+    'relationship' => 'none', 'group_type' => 'group', 'admin_label' => '',
+    'entity_type' => 'node', 'entity_field' => 'type', 'plugin_id' => 'bundle',
+    'value' => ['serious_game' => 'serious_game'], 'group' => 1,
+    'exposed' => FALSE, 'expose' => ['operator_id' => '', 'label' => '', 'identifier' => '', 'required' => FALSE],
+    'is_grouped' => FALSE, 'group_info' => ['label' => '', 'description' => '', 'identifier' => '', 'optional' => TRUE, 'widget' => 'select', 'multiple' => FALSE, 'remember' => FALSE, 'default_group' => 'All', 'default_group_multiple' => [], 'group_items' => []],
+  ];
+  $data['display']['page_1']['display_options']['path'] = 'library-list';
+  $data['display']['page_1']['display_options']['title'] = 'Serious Games';
+  \Drupal\views\Entity\View::create($data)->save();
+}
+
+/**
+ * Keeps the installed classification model aligned with the current schema.
+ */
+function editstem_library_apply_english_content(): void {
+  editstem_library_configure_classifications();
+}
+
+/**
+ * Legacy language migration retained for older installations.
+ */
+function editstem_library_apply_english_content_legacy(): void {
+  $dimensions = [
+    'Exploración' => ['Exploration', 'Curiosity, observation, and question formation.'],
+    'Diseño' => ['Design', 'Planning, creating, and testing solutions.'],
+    'Interacción' => ['Interaction', 'Collaboration, communication, and social learning.'],
+    'Transformación' => ['Transformation', 'Reflection, transfer, and sustainable change.'],
+  ];
+  $vocabulary = \Drupal\taxonomy\Entity\Vocabulary::load('edit_dimension');
+  if ($vocabulary) {
+    $vocabulary->set('name', 'EDIT Dimensions (Provisional)');
+    $vocabulary->set('description', 'Fictional taxonomy for demonstrating the pedagogical alignment matrix.');
+    $vocabulary->save();
+  }
+  foreach ($dimensions as $old_name => [$new_name, $description]) {
+    $matches = \Drupal::entityTypeManager()->getStorage('taxonomy_term')->loadByProperties(['vid' => 'edit_dimension', 'name' => $old_name]);
+    foreach ($matches as $term) {
+      $term->setName($new_name);
+      $term->set('description', $description);
+      $term->save();
+    }
+  }
+
+  $type = \Drupal\node\Entity\NodeType::load('serious_game');
+  if ($type) {
+    $type->set('name', 'Serious Game');
+    $type->set('description', 'A playful experience with a learning purpose.');
+    $type->save();
+  }
+  $field_labels = [
+    'field_authors' => 'Authors', 'field_year' => 'Year',
+    'field_description' => 'Description', 'field_objective' => 'Pedagogical objective',
+    'field_cover' => 'Cover image', 'field_game_url' => 'Web game URL',
+    'field_edit_dimensions' => 'EDIT dimensions',
+  ];
+  foreach ($field_labels as $field_name => $label) {
+    $field = \Drupal\field\Entity\FieldConfig::loadByName('node', 'serious_game', $field_name);
+    if ($field) {
+      $field->setLabel($label);
+      $field->save();
+    }
+  }
+
+  $roles = ['student' => 'Student', 'teacher' => 'Teacher'];
+  foreach ($roles as $role_id => $label) {
+    $role = \Drupal\user\Entity\Role::load($role_id);
+    if ($role) {
+      $role->set('label', $label);
+      $role->save();
+    }
+  }
+
+  $games = [
+    'La última gota' => ['The Last Drop', 'Open River Team', 'Manage a watershed through drought and competing water-use decisions. Practice systems thinking about water resources.'],
+    'Órbita de carbono' => ['Carbon Orbit', 'Green Classroom Lab', 'Balance emissions and biodiversity while exploring a changing planet.'],
+    'Ciudad en común' => ['Shared City', 'Common Ground Collective', 'Design an accessible neighborhood by negotiating public space, mobility, and well-being.'],
+    'Bosque de decisiones' => ['Forest of Choices', 'I. Salas & M. Pardo', 'Investigate a food web and discover how decisions change the forest.'],
+    'Taller de energía' => ['Energy Workshop', 'Voltio Learning Lab', 'Build a microgrid using solar, wind, and limited energy storage.'],
+    'Datos bajo la lupa' => ['Data Under the Lens', 'Open STEM Classroom', 'Find bias in a dataset and communicate responsible conclusions.'],
+    'Misión polinizadora' => ['Pollinator Mission', 'Digital Nest Studio', 'Restore pollinator habitats by solving ecology and design challenges.'],
+    'Puentes de papel' => ['Paper Bridges', 'Delta Workshop', 'Collaborate on bridge prototypes and learn about forces, iteration, and structures.'],
+    'Residuos en ruta' => ['Waste in Motion', 'Circular Team', 'Trace material lifecycles and design a local circular economy strategy.'],
+    'Micromundo invisible' => ['Invisible Microcosm', 'L. Benitez', 'Explore microbial interactions and make decisions in a changing ecosystem.'],
+  ];
+  $nodes = \Drupal::entityTypeManager()->getStorage('node')->loadByProperties(['type' => 'serious_game']);
+  foreach ($nodes as $node) {
+    $old_title = $node->label();
+    if (!isset($games[$old_title])) {
+      continue;
+    }
+    [$title, $authors, $objective] = $games[$old_title];
+    $node->setTitle($title);
+    $node->set('field_authors', $authors);
+    $node->set('field_description', [
+      'value' => 'An interactive university classroom experience about ' . mb_strtolower($title) . '. Explore a challenge, test decisions, and discuss their consequences.',
+      'format' => 'plain_text',
+    ]);
+    $node->set('field_objective', ['value' => $objective, 'format' => 'plain_text']);
+    $node->set('field_game_url', [
+      'uri' => $node->get('field_game_url')->uri,
+      'title' => 'Play in browser',
+    ]);
+    $node->save();
+  }
+
+  $site = \Drupal::configFactory()->getEditable('system.site');
+  $site->set('name', 'EDIT STEM | Serious Game Library')->set('default_langcode', 'en')->save();
+  editstem_library_apply_review_workflow();
+  $view = \Drupal\views\Entity\View::load('editstem_games');
+  if ($view) {
+    $view->set('label', 'Serious Games (Views)');
+    $view->set('description', 'Native listing of published serious games, filtered by content type.');
+    $view->save();
+  }
+}

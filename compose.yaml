@@ -1,0 +1,55 @@
+services:
+  web:
+    build: .
+    container_name: editstem-web
+    ports:
+      - "8080:80"
+    volumes:
+      - ./:/var/www/html
+      - composer_vendor:/var/www/html/vendor
+      - drupal_core:/var/www/html/web/core
+      - drupal_files:/var/www/html/web/sites/default/files
+      - ./docker/apache-vhost.conf:/etc/apache2/sites-available/000-default.conf:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PHP_MEMORY_LIMIT: 512M
+      COMPOSER_ALLOW_SUPERUSER: 1
+      COMPOSER_MEMORY_LIMIT: -1
+    command: ["sh", "-lc", "composer install --no-interaction --prefer-dist --no-progress && exec apache2-foreground"]
+    restart: unless-stopped
+
+  db:
+    image: mariadb:11.4
+    container_name: editstem-db
+    command: --transaction-isolation=READ-COMMITTED --innodb-file-per-table=1
+    environment:
+      MARIADB_DATABASE: drupal
+      MARIADB_USER: drupal
+      MARIADB_PASSWORD: drupal
+      MARIADB_ROOT_PASSWORD: localroot
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  games:
+    image: nginx:alpine
+    container_name: editstem-games
+    ports:
+      - "8090:80"
+    volumes:
+      - ./games:/usr/share/nginx/html:ro
+      - ./games/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    restart: unless-stopped
+
+volumes:
+  db_data:
+  drupal_files:
+  composer_vendor:
+  drupal_core:
